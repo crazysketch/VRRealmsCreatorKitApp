@@ -5,7 +5,7 @@ import { LINKS, openLink } from "../lib/api";
 
 export default function Help() {
   const { t } = useTranslation();
-  const faq = [1, 2, 3, 4];
+  const faq = [1, 2, 3, 4, 5];
   return (
     <div>
       <h1 className="page-title">{t("help.title")}</h1>

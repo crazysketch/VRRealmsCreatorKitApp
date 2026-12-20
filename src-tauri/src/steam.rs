@@ -69,6 +69,23 @@ fn library_folders(steam_path: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// The folder the game is installed in, when Steam has it on this PC.
+pub fn vr_realms_dir() -> Option<PathBuf> {
+    let (path, _) = steam_registry()?;
+    let manifest = format!("appmanifest_{VR_REALMS_APP_ID}.acf");
+    library_folders(&PathBuf::from(path)).into_iter().find_map(|lib| {
+        let apps = lib.join("steamapps");
+        let text = fs::read_to_string(apps.join(&manifest)).ok()?;
+        // A line like:   "installdir"		"VRRealms"
+        let folder = text.lines().find_map(|line| {
+            let parts: Vec<&str> = line.split('"').collect();
+            (parts.len() >= 4 && parts[1] == "installdir").then(|| parts[3].to_string())
+        })?;
+        let dir = apps.join("common").join(folder);
+        dir.is_dir().then_some(dir)
+    })
+}
+
 pub fn status() -> SteamStatus {
     let Some((path, user)) = steam_registry() else {
         return SteamStatus { installed: false, running: false, signed_in: false, vr_realms_installed: false };

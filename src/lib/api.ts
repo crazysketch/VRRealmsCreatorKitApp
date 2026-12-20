@@ -68,6 +68,7 @@ export interface UpdatePlan {
   replace: string[];
   add: string[];
   keptYours: string[];
+  replacedYours: string[];
   pluginFolderOnly: boolean;
 }
 
@@ -168,6 +169,23 @@ export interface Creations {
   workshopUrl: string | null;
 }
 
+/** What an item says on Steam now (Steam's public record). */
+export interface ItemDetails {
+  id: string;
+  title: string;
+  description: string;
+  /** 0 public, 1 friends only, 2 private, 3 unlisted */
+  visibility: number | null;
+  found: boolean;
+}
+
+/** Steam's answer to a change of a published item. */
+export interface WorkshopReply {
+  ok: boolean;
+  message: string;
+  needsAgreement: boolean;
+}
+
 export interface Progress {
   task: string;
   label: string;
@@ -225,6 +243,14 @@ export async function pickFolder(title: string): Promise<string | null> {
   if (!inApp) return null;
   const { open } = await import("@tauri-apps/plugin-dialog");
   const picked = await open({ directory: true, title });
+  return typeof picked === "string" ? picked : null;
+}
+
+/** A picture file for a Workshop item. Steam takes .jpg, .png and .gif under 1 MB. */
+export async function pickPicture(title: string): Promise<string | null> {
+  if (!inApp) return "C:\\Pictures\\new-cover.jpg";
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({ multiple: false, title, filters: [{ name: "Picture", extensions: ["jpg", "jpeg", "png", "gif"] }] });
   return typeof picked === "string" ? picked : null;
 }
 
@@ -338,6 +364,10 @@ function sample<T>(cmd: string): Promise<T> {
     },
     get_log: { lines: ["2026-10-26 11:02:10 [info] VR Realms Creator Kit 0.5.1 started"], file: "C:\\Users\\you\\AppData\\Roaming\\com.vrrealms.creatorkit\\logs\\app.log" },
     app_info: { version: "0.5.1", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.vrrealms.creatorkit" },
+    get_item_details: { id: "0", title: "", description: "A place to meet friends, with a stage, a bar and a dance floor.\n\nMade for the Saturday Hangout.", visibility: 0, found: true },
+    update_item: { ok: true, message: "", needsAgreement: false },
+    delete_item: { ok: true, message: "", needsAgreement: false },
+    start_page: typeof location !== "undefined" && location.search.includes("creations") ? "creations" : null,
     discover_kits: [SAMPLE_KIT.root],
     suggest_kit_folder: "C:\\VRRealmsCreatorKit",
   };

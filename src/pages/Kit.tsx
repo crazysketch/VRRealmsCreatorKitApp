@@ -285,6 +285,18 @@ export default function Kit({ ctx }: { ctx: Ctx }) {
               <h3>{t("kit.planTitle")}</h3>
               {plan.plan.pluginFolderOnly && <div className="hint">{t("kit.planPluginOnly")}</div>}
               <div className="text-sm">{t("kit.planSummary", { replace: plan.plan.replace.length, add: plan.plan.add.length })}</div>
+              {(plan.plan.replacedYours?.length ?? 0) > 0 && (
+                <>
+                  <div className="text-sm text-dim mt-8">{t("kit.planReplacedYours", { count: plan.plan.replacedYours.length })}</div>
+                  <div className="file-list">
+                    {plan.plan.replacedYours.map((f) => (
+                      <div className="file-row" key={f}>
+                        <span className="font-mono">{f}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
               {plan.plan.keptYours.length > 0 && (
                 <>
                   <div className="text-sm text-dim mt-8">{t("kit.planKept", { count: plan.plan.keptYours.length })}</div>

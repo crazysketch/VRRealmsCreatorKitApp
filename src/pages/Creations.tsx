@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, ExternalLink, Hammer, MessageSquare, Play, RefreshCw, ThumbsDown, ThumbsUp, Users } from "lucide-react";
+import { BookOpen, ExternalLink, Hammer, MessageSquare, Pencil, Play, RefreshCw, ThumbsDown, ThumbsUp, Users } from "lucide-react";
+import EditCreation, { VISIBILITY, type Saved } from "../components/EditCreation";
 import { call, LINKS, openLink, type Creation, type Creations as CreationsData, type InGame } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
 
@@ -18,6 +19,26 @@ const STATE: Record<InGame, { label: string; hint?: string; badge: string } | nu
 
 const sum = (items: Creation[], pick: (c: Creation) => number | null) => items.reduce((n, c) => n + (pick(c) ?? 0), 0);
 
+// Items the creator hid (or made friends only) from here. The site's list holds public items only, so without this
+// a hidden item would vanish from the page and could never be shown again from the app.
+type Kept = { item: Creation; visibility: number };
+const KEPT_KEY = "vrr.creations.changedVisibility";
+const readKept = (): Kept[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEPT_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((k) => k && k.item && typeof k.item.id === "string" && typeof k.visibility === "number") : [];
+  } catch {
+    return [];
+  }
+};
+const writeKept = (list: Kept[]) => {
+  try {
+    localStorage.setItem(KEPT_KEY, JSON.stringify(list.slice(0, 300)));
+  } catch {
+    /* a full or closed store only loses the reminder */
+  }
+};
+
 export default function Creations({ ctx }: { ctx: Ctx }) {
   const { t } = useTranslation();
   const [data, setData] = useState<CreationsData | null>(null);
@@ -25,6 +46,11 @@ export default function Creations({ ctx }: { ctx: Ctx }) {
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("newest");
+  const [editing, setEditing] = useState<Creation | null>(null);
+  const [kept, setKept] = useState<Kept[]>(readKept);
+  const [gone, setGone] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const [picStamp, setPicStamp] = useState<Record<string, number>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -42,7 +68,32 @@ export default function Creations({ ctx }: { ctx: Ctx }) {
     load();
   }, [load]);
 
-  const items = data?.items ?? [];
+  // What Steam was told from here wins over the site's list until the site catches up.
+  const keptById = useMemo(() => new Map(kept.map((k) => [k.item.id, k])), [kept]);
+  const listed = (data?.items ?? []).filter((c) => !gone.includes(c.id));
+  const items = listed.filter((c) => (keptById.get(c.id)?.visibility ?? VISIBILITY.public) !== VISIBILITY.hidden);
+  const hiddenItems = kept.filter((k) => k.visibility === VISIBILITY.hidden && !gone.includes(k.item.id)).map((k) => k.item);
+
+  const onSaved = (c: Creation, s: Saved) => {
+    if (s.deleted) {
+      setGone((g) => [...g, c.id]);
+      setNote(t("creations.deletedNote", { name: c.title || c.id }));
+      const next = kept.filter((k) => k.item.id !== c.id);
+      setKept(next);
+      writeKept(next);
+      return;
+    }
+    const item = { ...c, title: s.title ?? c.title };
+    if (s.title && data) setData({ ...data, items: data.items.map((i) => (i.id === c.id ? { ...i, title: s.title! } : i)) });
+    if (s.picture) setPicStamp((p) => ({ ...p, [c.id]: Date.now() }));
+    if (s.visibility != null || keptById.has(c.id)) {
+      const visibility = s.visibility ?? keptById.get(c.id)!.visibility;
+      const next = [...kept.filter((k) => k.item.id !== c.id), ...(visibility === VISIBILITY.public ? [] : [{ item, visibility }])];
+      setKept(next);
+      writeKept(next);
+    }
+    setEditing((e) => (e && e.id === c.id ? item : e));
+  };
   const worlds = items.filter((c) => c.kind === "world");
   const avatars = items.filter((c) => c.kind === "avatar");
   const shown = useMemo(() => {
@@ -105,6 +156,7 @@ export default function Creations({ ctx }: { ctx: Ctx }) {
       </div>
 
       {error && <div className="message error">{t("creations.offline", { error })}</div>}
+      {note && <div className="message ok">{note}</div>}
       {!data && !error && <div className="text-muted">{t("common.loading")}</div>}
 
       {data && !data.hasAccount && (
@@ -150,15 +202,39 @@ export default function Creations({ ctx }: { ctx: Ctx }) {
           </div>
 
           {shown.length === 0 && getBuilding(filter === "world" ? t("creations.emptyWorlds") : t("creations.emptyAvatars"), filter)}
+          <div className="tip-line">{t("creations.tip")}</div>
           <div className="creation-grid">
             {shown.map((c) => (
-              <CreationCard key={c.id} c={c} />
+              <CreationCard key={c.id} c={c} onEdit={() => setEditing(c)} friends={keptById.get(c.id)?.visibility === VISIBILITY.friends} stamp={picStamp[c.id]} />
             ))}
           </div>
           <div className="text-muted text-sm" style={{ marginTop: 14, lineHeight: 1.5 }}>
             {t("creations.footnote")}
           </div>
         </>
+      )}
+
+      {data?.hasAccount && hiddenItems.length > 0 && (
+        <>
+          <div className="section-title">{t("creations.hiddenTitle")}</div>
+          <div className="text-muted text-sm" style={{ marginBottom: 10 }}>
+            {t("creations.hiddenLead")}
+          </div>
+          <div className="creation-grid">
+            {hiddenItems.map((c) => (
+              <CreationCard key={c.id} c={c} onEdit={() => setEditing(c)} hidden />
+            ))}
+          </div>
+        </>
+      )}
+
+      {editing && (
+        <EditCreation
+          item={editing}
+          visibilityNow={keptById.get(editing.id)?.visibility ?? null}
+          onClose={() => setEditing(null)}
+          onSaved={(s) => onSaved(editing, s)}
+        />
       )}
     </div>
   );
@@ -173,7 +249,7 @@ function Tile({ value, label }: { value: number; label: string }) {
   );
 }
 
-function CreationCard({ c }: { c: Creation }) {
+function CreationCard({ c, onEdit, hidden, friends, stamp }: { c: Creation; onEdit: () => void; hidden?: boolean; friends?: boolean; stamp?: number }) {
   const { t } = useTranslation();
   const state = STATE[c.inGame];
   const world = c.kind === "world";
@@ -185,9 +261,9 @@ function CreationCard({ c }: { c: Creation }) {
   const date = c.updated ? new Date(c.updated * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
 
   return (
-    <div className="creation-card">
+    <div className={`creation-card ${hidden ? "is-hidden" : ""}`}>
       <button className="creation-pic" onClick={() => c.url && openLink(c.url)} title={t("creations.open")}>
-        {c.preview ? <img src={c.preview} alt="" loading="lazy" /> : <div className="creation-pic-none" />}
+        {c.preview ? <img src={stamp ? `${c.preview}?v=${stamp}` : c.preview} alt="" loading="lazy" /> : <div className="creation-pic-none" />}
         {(c.playingNow ?? 0) > 0 && (
           <span className="live-chip">
             <span className="live-dot" />
@@ -200,11 +276,16 @@ function CreationCard({ c }: { c: Creation }) {
           {c.title || c.id}
         </div>
         <div className="creation-meta">
-          {state && (
-            <span className={`badge ${state.badge}`} title={state.hint ? t(state.hint) : undefined}>
-              {t(state.label)}
-            </span>
+          {hidden ? (
+            <span className="badge badge-warning">{t("creations.hiddenBadge")}</span>
+          ) : (
+            state && (
+              <span className={`badge ${state.badge}`} title={state.hint ? t(state.hint) : undefined}>
+                {t(state.label)}
+              </span>
+            )
           )}
+          {friends && <span className="badge badge-info">{t("creations.friendsBadge")}</span>}
           {date && <span>{t("creations.updated", { date })}</span>}
         </div>
         {c.players != null && (
@@ -225,6 +306,9 @@ function CreationCard({ c }: { c: Creation }) {
           <span>{t("creations.subscribers", { count: c.subscribers })}</span>
         </div>
         <div className="creation-actions">
+          <button className="btn btn-accent btn-sm" onClick={onEdit} title={t("creations.editHint")}>
+            <Pencil size={12} /> {t("creations.edit")}
+          </button>
           {c.url && (
             <button className="btn btn-secondary btn-sm" onClick={() => openLink(c.url!)}>
               <ExternalLink size={12} /> {t("creations.open")}

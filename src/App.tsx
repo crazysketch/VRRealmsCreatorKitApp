@@ -17,6 +17,12 @@ type Msg = { kind: "ok" | "error" | "info"; text: string } | null;
 export default function App() {
   const { t } = useTranslation();
   const [page, setPage] = useState<Page>("home");
+  // Started with "--page creations" (the kit's "Open My creations" button): begin there.
+  useEffect(() => {
+    call<string | null>("start_page")
+      .then((p) => p && setPage(p as Page))
+      .catch(() => {});
+  }, []);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);

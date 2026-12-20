@@ -286,6 +286,16 @@ pub fn is_creators_area(rel: &str) -> bool {
     rel.starts_with(COMMUNITY_REL) && !rel.contains("/_PUT_YOUR_")
 }
 
+/// The kit's plugin binaries and plugin descriptors (`.uplugin`). They only work as one set: a plugin
+/// the new release adds fails to load next to an older VRRealmsAPI DLL, and the kit's version is read
+/// from its `.uplugin`. Nobody edits these by hand, so a copy that differs is an older or a developer
+/// build: an update always puts the release's copy in (after backing the old one up), never keeps it.
+/// Keeping them once left a kit with the new plugins, the old DLLs and a `.uplugin` that still named the
+/// old release, so Verify and Repair then worked against the old release and put old files back.
+pub fn is_kit_binary(rel: &str) -> bool {
+    rel.starts_with("VRRealms/Plugins/") && (rel.contains("/Binaries/") || rel.ends_with(".uplugin"))
+}
+
 /// The path a manifest entry names, refused if it could reach outside the kit folder.
 fn target_for(root: &Path, rel: &str) -> AppResult<PathBuf> {
     let ok = !rel.is_empty()
@@ -300,6 +310,11 @@ fn target_for(root: &Path, rel: &str) -> AppResult<PathBuf> {
 }
 
 fn ensure_editor_closed() -> AppResult<()> {
+    // Tests that run the real update on a scratch kit while an unrelated editor is open on this PC.
+    #[cfg(test)]
+    if std::env::var_os("VRR_TEST_IGNORE_EDITOR").is_some() {
+        return Ok(());
+    }
     if winutil::is_process_running("UnrealEditor.exe") {
         return fail("Close Unreal Editor first. The kit's files are locked while it is open.");
     }
@@ -308,6 +323,42 @@ fn ensure_editor_closed() -> AppResult<()> {
 
 fn file_sha(path: &Path) -> Option<String> {
     net::sha256_file(path).ok()
+}
+
+/// What a file on disk is, for comparing with a release's table: its SHA-256 and, for a text file with
+/// CRLF line ends, also the SHA-256 with them read as LF. A kit that is a git clone checked out with
+/// `core.autocrlf` has every text file in CRLF while the release lists the LF bytes; without the second
+/// hash those files all look "changed by the creator", so the update kept the old ones (VRRItems.json)
+/// and Verify listed them as modified.
+struct LocalFile {
+    sha: String,
+    sha_lf: Option<String>,
+}
+
+impl LocalFile {
+    fn read(path: &Path) -> Self {
+        let sha = file_sha(path).unwrap_or_default();
+        let sha_lf = fs::read(path).ok().and_then(|bytes| {
+            // A NUL byte means a binary file: never rewrite its bytes.
+            if bytes.contains(&0) || !bytes.windows(2).any(|w| w == b"\r\n") {
+                return None;
+            }
+            let mut lf = Vec::with_capacity(bytes.len());
+            for (i, b) in bytes.iter().enumerate() {
+                if *b == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
+                    continue;
+                }
+                lf.push(*b);
+            }
+            use sha2::{Digest, Sha256};
+            Some(hex::encode(Sha256::digest(&lf)))
+        });
+        LocalFile { sha, sha_lf }
+    }
+
+    fn is(&self, sha256: &str) -> bool {
+        self.sha.eq_ignore_ascii_case(sha256) || self.sha_lf.as_deref().is_some_and(|l| l.eq_ignore_ascii_case(sha256))
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -325,6 +376,9 @@ pub struct UpdatePlan {
     pub add: Vec<String>,
     /// Files the creator changed that the new release also changes: theirs are kept.
     pub kept_yours: Vec<String>,
+    /// Plugin binaries and `.uplugin` files that differed from the kit's copy (an older or a developer
+    /// build). They are in `replace` too: the release's copy goes in and theirs goes to the backup folder.
+    pub replaced_yours: Vec<String>,
     /// True when the installed release had no file table, so only the kit's plugin folder is updated.
     pub plugin_folder_only: bool,
 }
@@ -340,8 +394,16 @@ pub fn plan_update(root: &Path, installed: Option<&Manifest>, new: &Manifest, fr
             plan.add.push(rel.clone());
             continue;
         }
-        let local = file_sha(&target).unwrap_or_default();
-        if local.eq_ignore_ascii_case(&nf.sha256) {
+        let local = LocalFile::read(&target);
+        if local.is(&nf.sha256) {
+            continue;
+        }
+        if is_kit_binary(rel) {
+            let was_kits = installed.and_then(|m| m.files.get(rel)).map(|old| local.is(&old.sha256));
+            if !plan.plugin_folder_only && was_kits != Some(true) {
+                plan.replaced_yours.push(rel.clone());
+            }
+            plan.replace.push(rel.clone());
             continue;
         }
         if plan.plugin_folder_only {
@@ -357,7 +419,7 @@ pub fn plan_update(root: &Path, installed: Option<&Manifest>, new: &Manifest, fr
         match installed.and_then(|m| m.files.get(rel)) {
             // The kit did not change this file between the two releases: whatever differs is the creator's.
             Some(old) if old.sha256.eq_ignore_ascii_case(&nf.sha256) => {}
-            Some(old) if old.sha256.eq_ignore_ascii_case(&local) => plan.replace.push(rel.clone()),
+            Some(old) if local.is(&old.sha256) => plan.replace.push(rel.clone()),
             Some(_) => plan.kept_yours.push(rel.clone()),
             // A file that was not in the old release but is on disk already: someone put it there.
             None => plan.kept_yours.push(rel.clone()),
@@ -642,12 +704,32 @@ pub async fn update<R: Runtime>(app: AppHandle<R>, root: PathBuf, download_dir: 
         plan.kept_yours.len()
     ));
     let backup_folder = backup.exists().then(|| backup.to_string_lossy().into_owned());
-    let mut message = format!("Updated to {}.", after.version.unwrap_or(to));
+    let mut message = match after.version.as_deref() {
+        Some(v) if v == latest.manifest.plugin_version => format!("Updated to {v}."),
+        // Never say "Updated to <the old version>": Verify and Repair would then work against the old release.
+        v => format!(
+            "The files of {to} were written, but the kit's plugin file still says {}. Press Update again; if it stays, \
+             reinstall the kit into a new folder.",
+            v.unwrap_or("nothing")
+        ),
+    };
+    if !plan.replaced_yours.is_empty() {
+        message.push_str(&format!(
+            " {} plugin file(s) were a different build than the kit's (for example a developer build) and were replaced too.",
+            plan.replaced_yours.len()
+        ));
+    }
     if let Some(b) = &backup_folder {
         message.push_str(&format!(" The files it replaced are kept in {}.", Path::new(b).file_name().unwrap_or_default().to_string_lossy()));
     }
     if !plan.kept_yours.is_empty() {
         message.push_str(&format!(" {} file(s) you had changed were left as yours; Verify shows them.", plan.kept_yours.len()));
+    }
+    if root.join(".git").exists() {
+        message.push_str(
+            " This kit folder is also a git clone: git still points at the old release, so it will list the updated \
+             files as changed. Update this folder with git or with this app, not both.",
+        );
     }
     Ok(UpdateResult { plan, backup_folder, message })
 }
@@ -678,7 +760,7 @@ pub fn verify_against(root: &Path, manifest: &Manifest, version: &str) -> AppRes
         let target = target_for(root, rel)?;
         let state = if !target.exists() {
             "missing"
-        } else if file_sha(&target).map(|h| h.eq_ignore_ascii_case(&f.sha256)).unwrap_or(false) {
+        } else if LocalFile::read(&target).is(&f.sha256) {
             "ok"
         } else {
             "modified"
@@ -844,6 +926,102 @@ mod tests {
         assert_eq!(plan.add, vec!["E.txt"]);
         assert_eq!(plan.kept_yours, vec!["B.txt"]);
         assert!(!plan.plugin_folder_only);
+    }
+
+    #[test]
+    fn plugin_binaries_and_uplugin_always_take_the_release_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let write = |rel: &str, text: &str| {
+            let p = root.join(rel.replace('/', "\\"));
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        let dll = "VRRealms/Plugins/VRRealmsCreatorKit/Binaries/Win64/UnrealEditor-VRRealmsAPI.dll";
+        let up = "VRRealms/Plugins/VRRealmsCreatorKit/VRRealmsCreatorKit.uplugin";
+        let kawaii = "VRRealms/Plugins/KawaiiPhysics/Binaries/Win64/UnrealEditor-KawaiiPhysics.dll";
+        let ini = "VRRealms/Config/DefaultGame.ini";
+        write(dll, "developer build"); // neither release's copy -> replaced, listed
+        write(up, "old uplugin"); // the old release's copy -> replaced, not listed
+        write(kawaii, "other build"); // the kit did not change it, but it is a binary -> replaced, listed
+        write(ini, "mine"); // a creator's edit of a normal file -> kept
+        let old = manifest(&[(dll, &sha_of("old dll")), (up, &sha_of("old uplugin")), (kawaii, &sha_of("k")), (ini, &sha_of("old ini"))]);
+        let new = manifest(&[(dll, &sha_of("new dll")), (up, &sha_of("new uplugin")), (kawaii, &sha_of("k")), (ini, &sha_of("new ini"))]);
+        let plan = plan_update(root, Some(&old), &new, "0.4.31", "0.5.5").unwrap();
+        assert_eq!(plan.replace, vec![kawaii, dll, up]);
+        assert_eq!(plan.replaced_yours, vec![kawaii, dll]);
+        assert_eq!(plan.kept_yours, vec![ini]);
+        assert!(!is_kit_binary("VRRealms/Content/VRRealms/Blueprints/BP.uasset"));
+        assert!(!is_kit_binary("README.md"));
+    }
+
+    #[test]
+    fn crlf_checkouts_count_as_the_kits_own_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let write = |rel: &str, bytes: &[u8]| {
+            let p = root.join(rel.replace('/', "\\"));
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, bytes).unwrap();
+        };
+        write("items.json", b"{\r\n  \"a\": 1\r\n}\r\n"); // the old release's text, checked out by git with CRLF
+        write("readme.md", b"new\r\ntext\r\n"); // already the new text, in CRLF
+        write("mine.ini", b"my\r\nedit\r\n"); // a real edit, in CRLF
+        write("bin.dat", b"a\r\n\0b"); // binary: line ends are never read as text
+        let old = manifest(&[
+            ("items.json", &sha_of("{\n  \"a\": 1\n}\n")),
+            ("readme.md", &sha_of("old\n")),
+            ("mine.ini", &sha_of("old ini\n")),
+            ("bin.dat", &sha_of("old bin")),
+        ]);
+        let new = manifest(&[
+            ("items.json", &sha_of("{\n  \"a\": 2\n}\n")),
+            ("readme.md", &sha_of("new\ntext\n")),
+            ("mine.ini", &sha_of("new ini\n")),
+            ("bin.dat", &sha_of("a\n\0b")),
+        ]);
+        let plan = plan_update(root, Some(&old), &new, "0.4.31", "0.5.5").unwrap();
+        assert_eq!(plan.replace, vec!["items.json"]);
+        assert_eq!(plan.kept_yours, vec!["bin.dat", "mine.ini"]);
+        let v = verify_against(root, &new, "0.5.5").unwrap();
+        let state = |f: &str| v.rows.iter().find(|r| r.file == f).unwrap().state.clone();
+        assert_eq!(state("readme.md"), "ok");
+        assert_eq!(state("mine.ini"), "modified");
+        assert_eq!(state("bin.dat"), "modified");
+    }
+
+    /// The real update and Verify on a kit folder named by VRR_TEST_KIT (for example a scratch git clone
+    /// of the kit repo at an old release with a developer DLL in it). It writes into that folder.
+    /// `VRR_TEST_KIT=... VRR_TEST_IGNORE_EDITOR=1 cargo test update_named_kit -- --ignored --nocapture`
+    #[test]
+    #[ignore = "updates the kit folder named by VRR_TEST_KIT from GitHub"]
+    fn update_named_kit_ends_on_the_latest_release() {
+        let Some(root) = std::env::var_os("VRR_TEST_KIT").map(PathBuf::from) else {
+            panic!("set VRR_TEST_KIT to a scratch kit folder");
+        };
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        tauri::async_runtime::block_on(async move {
+            let dl = std::env::temp_dir().join("VRRealmsCreatorKit_test_downloads");
+            let before = read_kit(&root);
+            let latest = latest_release().await.unwrap();
+            let plan = update(handle.clone(), root.clone(), dl.clone(), true).await.unwrap();
+            println!("from {:?}: {}", before.version, plan.message);
+            println!("replace {:?}\nreplaced_yours {:?}\nadd {:?}\nkept {:?}", plan.plan.replace, plan.plan.replaced_yours, plan.plan.add, plan.plan.kept_yours);
+            let done = update(handle.clone(), root.clone(), dl.clone(), false).await.unwrap();
+            println!("update: {}", done.message);
+            assert_eq!(read_kit(&root).version, Some(latest.version()), "the kit now names the latest release");
+            for rel in latest.manifest.files.keys().filter(|r| is_kit_binary(r)) {
+                let got = file_sha(&target_for(&root, rel).unwrap()).unwrap_or_default();
+                assert!(got.eq_ignore_ascii_case(&latest.manifest.files[rel].sha256), "{rel} is the latest release's copy");
+            }
+            let v = verify(root.clone()).await.unwrap();
+            println!("verify: release {} ok {} modified {} missing {}", v.version, v.ok, v.modified, v.missing);
+            for r in v.rows.iter().filter(|r| r.state != "ok") {
+                println!("  {} {}", r.state, r.file);
+            }
+            assert_eq!(v.version, latest.version());
+        });
     }
 
     #[test]

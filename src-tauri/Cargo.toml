@@ -1,6 +1,6 @@
 [package]
 name = "vrrealms-creator-kit"
-version = "0.5.3"
+version = "0.5.4"
 description = "VR Realms Creator Kit: installs, updates and opens the Creator Kit"
 authors = ["VR Realms"]
 edition = "2021"
@@ -27,6 +27,7 @@ hex = "0.4"
 dirs = "5"
 chrono = "0.4"
 thiserror = "1"
+libloading = "0.8"
 tauri-plugin-updater = "2"
 
 [target.'cfg(windows)'.dependencies]

@@ -12,6 +12,12 @@ mod selfupdate;
 mod site;
 mod steam;
 mod winutil;
+mod workshop;
+
+/// The short-lived copy that talks to Steam for one Workshop change (see workshop.rs).
+pub fn workshop_child(request_file: &str) -> i32 {
+    workshop::child_main(request_file)
+}
 
 use tauri::Manager;
 
@@ -25,6 +31,10 @@ pub fn run() {
             if let Ok(dir) = app.path().app_data_dir() {
                 let _ = std::fs::create_dir_all(&dir);
                 applog::init(&dir);
+                // Where this copy of the app is, for the kit's "Open My creations" button in Unreal.
+                if let Ok(exe) = std::env::current_exe() {
+                    let _ = std::fs::write(dir.join("app_path.txt"), exe.display().to_string());
+                }
             }
             Ok(())
         })
@@ -53,6 +63,10 @@ pub fn run() {
             commands::get_news,
             commands::get_live,
             commands::get_creations,
+            commands::get_item_details,
+            commands::update_item,
+            commands::delete_item,
+            commands::start_page,
             commands::check_app_update,
             commands::install_app_update,
             commands::get_log,

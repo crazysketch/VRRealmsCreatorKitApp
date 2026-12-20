@@ -2,7 +2,7 @@
 
 use crate::config::{self, AppConfig};
 use crate::error::{fail, AppResult};
-use crate::{applog, engine, epic, kit, news, selfupdate, site, steam, winutil};
+use crate::{applog, engine, epic, kit, news, selfupdate, site, steam, winutil, workshop};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
@@ -325,6 +325,58 @@ pub async fn get_live() -> AppResult<site::Live> {
 #[tauri::command]
 pub async fn get_creations() -> AppResult<site::Creations> {
     site::creations().await
+}
+
+// ----- changing a published item, with no Unreal and no new upload -------------------------------------
+
+fn item_id(id: &str) -> AppResult<u64> {
+    match id.parse::<u64>() {
+        Ok(n) if n > 0 && id.len() <= 20 => Ok(n),
+        _ => fail("That is not a Workshop item."),
+    }
+}
+
+/// What the item says on Steam now, to fill the edit card.
+#[tauri::command]
+pub async fn get_item_details(id: String) -> AppResult<workshop::ItemDetails> {
+    workshop::details(item_id(&id)?).await
+}
+
+/// Sends the changed fields to Steam. A field that is not given is left as it is.
+#[tauri::command]
+pub async fn update_item(
+    id: String,
+    title: Option<String>,
+    description: Option<String>,
+    preview: Option<String>,
+    visibility: Option<i32>,
+    change_note: Option<String>,
+) -> AppResult<workshop::Reply> {
+    let id = item_id(&id)?;
+    tauri::async_runtime::spawn_blocking(move || workshop::update(id, title, description, preview, visibility, change_note))
+        .await
+        .map_err(|e| crate::error::AppError::Message(format!("The change stopped: {e}")))?
+}
+
+/// Deletes the item on Steam. The window sends the item's number twice: once to name it, once as the typed yes.
+#[tauri::command]
+pub async fn delete_item(id: String, confirm: String) -> AppResult<workshop::Reply> {
+    if confirm != id {
+        return fail("The delete was not confirmed, so nothing was deleted.");
+    }
+    let id = item_id(&id)?;
+    tauri::async_runtime::spawn_blocking(move || workshop::delete(id))
+        .await
+        .map_err(|e| crate::error::AppError::Message(format!("The delete stopped: {e}")))?
+}
+
+/// The page the app was asked to open on: "--page creations" is how the kit's "Open My creations" button starts it.
+#[tauri::command]
+pub fn start_page() -> Option<String> {
+    let args: Vec<String> = std::env::args().collect();
+    let at = args.iter().position(|a| a == "--page")?;
+    let page = args.get(at + 1)?;
+    matches!(page.as_str(), "home" | "creations" | "kit" | "settings" | "help" | "logs").then(|| page.clone())
 }
 
 // ----- the app's own updates --------------------------------------------------------------------
