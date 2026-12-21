@@ -146,7 +146,8 @@ pub fn detect(user_path: Option<&str>) -> EngineStatus {
 
 /// Opens a .uproject in the given Unreal Editor. The two paths go to the program as separate
 /// arguments, never through a command line that could be read as something else.
-pub fn open_project(editor_exe: &str, uproject: &Path) -> AppResult<()> {
+/// `tab`: the tab of the kit's VR Realms window to open on ("worlds", "avatars"). A kit older than that window ignores it.
+pub fn open_project(editor_exe: &str, uproject: &Path, tab: Option<&str>) -> AppResult<()> {
     let editor = Path::new(editor_exe);
     let named_right = editor
         .file_name()
@@ -158,7 +159,12 @@ pub fn open_project(editor_exe: &str, uproject: &Path) -> AppResult<()> {
     if !uproject.is_file() {
         return fail(format!("The project file {} is not there any more.", uproject.display()));
     }
-    std::process::Command::new(editor).arg(uproject).spawn()?;
+    let mut cmd = std::process::Command::new(editor);
+    cmd.arg(uproject);
+    if let Some(tab) = tab {
+        cmd.arg(format!("-ExecCmds=vrr.Kit.Open {tab}"));
+    }
+    cmd.spawn()?;
     crate::applog::info(&format!("opened {} with {}", uproject.display(), editor_exe));
     Ok(())
 }

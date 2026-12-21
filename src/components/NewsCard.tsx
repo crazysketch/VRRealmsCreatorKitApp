@@ -29,7 +29,7 @@ export default function NewsCard() {
       {failed && <div className="text-sm text-muted">{t("home.newsOffline")}</div>}
       {!failed && !news && <div className="text-sm text-muted">{t("common.loading")}</div>}
       {news && news.items.length === 0 && <div className="text-sm text-muted">{t("home.newsEmpty")}</div>}
-      {news?.items.map((item, i) => (
+      {news?.items.slice(0, 3).map((item, i) => (
         <div className="news-item" key={i}>
           <div className="news-meta">
             {item.tag && <span className="news-tag">{item.tag}</span>}

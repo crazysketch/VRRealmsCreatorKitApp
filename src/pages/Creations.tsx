@@ -68,6 +68,16 @@ export default function Creations({ ctx }: { ctx: Ctx }) {
     load();
   }, [load]);
 
+  // Home's Edit button names an item: its card opens here once the list is in.
+  useEffect(() => {
+    if (!data) return;
+    const want = sessionStorage.getItem("vrr.creations.editId");
+    if (!want) return;
+    sessionStorage.removeItem("vrr.creations.editId");
+    const item = data.items.find((c) => c.id === want);
+    if (item) setEditing(item);
+  }, [data]);
+
   // What Steam was told from here wins over the site's list until the site catches up.
   const keptById = useMemo(() => new Map(kept.map((k) => [k.item.id, k])), [kept]);
   const listed = (data?.items ?? []).filter((c) => !gone.includes(c.id));

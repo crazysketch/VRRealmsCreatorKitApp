@@ -244,6 +244,10 @@
   color: var(--text-dim);
   line-height: 1.5;
   white-space: pre-line;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .news-link {
   margin-top: 6px;
@@ -606,3 +610,36 @@
 .creation-card.is-hidden .creation-pic img { opacity: 0.45; }
 .tip-line { font-size: 12.5px; color: var(--text-dim); margin: 0 0 12px; }
 .section-title { font-size: 14px; font-weight: 600; margin: 22px 0 4px; }
+
+/* Home: what to make, and the creator's own items */
+.make-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; }
+@media (max-width: 760px) { .make-grid { grid-template-columns: 1fr; } }
+.make-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  text-align: left; padding: 14px; cursor: pointer;
+  background: var(--surface2); color: inherit; font: inherit;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  transition: border-color 0.12s, background 0.12s;
+}
+.make-tile:hover:not(:disabled) { border-color: var(--accent, #7c5cff); background: var(--surface); }
+.make-tile:disabled { opacity: 0.5; cursor: default; }
+.make-head { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.make-lead { font-size: 12.5px; color: var(--text-dim); line-height: 1.45; }
+.make-starters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; margin-top: 4px; }
+.make-starters img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; display: block; }
+.mine-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); }
+.mine-row img, .mine-nopic { width: 64px; height: 36px; object-fit: cover; border-radius: 4px; background: var(--surface2); flex-shrink: 0; }
+.mine-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+
+/* Help: guides by subject */
+.guide-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.guide-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
+@media (max-width: 900px) { .guide-big, .guide-groups { grid-template-columns: 1fr; } }
+.guide-group-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.guide-link {
+  display: block; width: 100%; text-align: left; padding: 5px 6px; margin-left: -6px;
+  background: none; border: 0; border-radius: 4px; color: inherit; font: inherit; cursor: pointer;
+}
+.guide-link:hover { background: var(--surface2); }
+.guide-link-title { display: block; font-size: 13px; color: var(--link, #9db4ff); }
+.guide-link-sub { display: block; font-size: 11.5px; color: var(--text-mute); line-height: 1.4; }

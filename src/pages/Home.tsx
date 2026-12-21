@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Download, ExternalLink, FolderOpen, LogIn, Play, RefreshCw, Sparkles } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Download, ExternalLink, FolderOpen, Globe2, LogIn, Pencil, Play, RefreshCw, Sparkles, UserRound } from "lucide-react";
 import CheckRow, { type CheckState } from "../components/CheckRow";
 import InstallKitPanel from "../components/InstallKitPanel";
 import LiveCard from "../components/LiveCard";
 import NewsCard from "../components/NewsCard";
-import { call, formatBytes, LINKS, openLink, pickFolder, type KitInfo } from "../lib/api";
+import { call, formatBytes, LINKS, openLink, pickFolder, type Creation, type Creations, type KitInfo } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
 
 const LOW_SPACE = 80 * 1024 ** 3;
@@ -15,6 +15,15 @@ export default function Home({ ctx }: { ctx: Ctx }) {
   const { overview: ov, config, run, busy } = ctx;
   const [installing, setInstalling] = useState(false);
   const [user, setUser] = useState(config.steamUser ?? "");
+  const [showChecks, setShowChecks] = useState(false);
+  const [mine, setMine] = useState<Creation[]>([]);
+
+  // The creator's own items, for the short list on this page. A failure only leaves the list out.
+  useEffect(() => {
+    call<Creations>("get_creations")
+      .then((d) => setMine(d.items.filter((c) => c.kind !== "other").slice(0, 3)))
+      .catch(() => setMine([]));
+  }, []);
 
   const kit = ov?.kit ?? null;
   const update = ctx.kitUpdate;
@@ -36,6 +45,15 @@ export default function Home({ ctx }: { ctx: Ctx }) {
   // Kit 0.5.4.3 and newer upload through the Steam app itself: SteamCMD and its sign-in are not needed.
   const steamAppUploads = kitOk && versionAtLeast(kit?.version, [0, 5, 4, 3]);
   const loginState: CheckState = config.steamUser ? "ok" : "warn";
+  // All green: the list folds to one line, and the page is about making things.
+  const allOk =
+    epicState === "ok" && ueState === "ok" && kitState === "ok" && steamState === "ok" && (steamAppUploads || (cmdState === "ok" && loginState === "ok"));
+  const listOpen = !allOk || showChecks || installing;
+  const openOn = (tab: "worlds" | "avatars") => run("open", () => call("open_kit", { path: null, tab }));
+  const editMine = (id: string) => {
+    sessionStorage.setItem("vrr.creations.editId", id);
+    ctx.go("creations");
+  };
 
   const space =
     !engineOk && ov.freeBytes != null ? (
@@ -91,14 +109,74 @@ export default function Home({ ctx }: { ctx: Ctx }) {
       </div>
 
       <div className="home-grid">
+        <div>
         <div className="card">
           <div className="card-header">
-            <span className="card-title">{t("home.checklist")}</span>
-            <button className="btn btn-secondary btn-sm" onClick={() => ctx.refresh()} disabled={!!busy}>
-              <RefreshCw size={13} />
+            <span className="card-title">{t("home.makeTitle")}</span>
+          </div>
+          <div className="make-grid">
+            <button className="make-tile" disabled={!ready || !!busy} onClick={() => openOn("worlds")}>
+              <span className="make-head">
+                <Globe2 size={18} /> {t("home.makeWorld")}
+              </span>
+              <span className="make-lead">{t("home.makeWorldLead")}</span>
+              <span className="make-starters">
+                {(["hangout", "club", "arena", "holiday"] as const).map((s) => (
+                  <img key={s} src={`/starters/${s}.jpg`} alt="" title={t(`home.starter${s[0].toUpperCase()}${s.slice(1)}`)} />
+                ))}
+              </span>
+            </button>
+            <button className="make-tile" disabled={!ready || !!busy} onClick={() => openOn("avatars")}>
+              <span className="make-head">
+                <UserRound size={18} /> {t("home.makeAvatar")}
+              </span>
+              <span className="make-lead">{t("home.makeAvatarLead")}</span>
             </button>
           </div>
-          <div className="card-lead">{t("home.checklistLead")}</div>
+          {!ready && <div className="text-muted text-sm" style={{ marginTop: 8 }}>{t("home.makeNotReady")}</div>}
+        </div>
+
+        {mine.length > 0 && (
+          <div className="card">
+            <div className="card-header">
+              <span className="card-title">{t("home.mineTitle")}</span>
+              <button className="btn btn-secondary btn-sm" onClick={() => ctx.go("creations")}>
+                {t("home.mineAll")}
+              </button>
+            </div>
+            {mine.map((c) => (
+              <div className="mine-row" key={c.id}>
+                {c.preview ? <img src={c.preview} alt="" loading="lazy" /> : <span className="mine-nopic" />}
+                <span className="mine-title">{c.title || c.id}</span>
+                <span className="badge badge-muted">{c.kind === "world" ? t("home.kindWorld") : t("home.kindAvatar")}</span>
+                <button className="btn btn-secondary btn-sm" onClick={() => editMine(c.id)} title={t("home.mineEditHint")}>
+                  <Pencil size={13} /> {t("home.mineEdit")}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="card">
+          <div className="card-header">
+            <span className="card-title" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              {allOk && <CheckCircle2 size={14} color="var(--success, #5bd46a)" />}
+              {allOk ? t("home.allReady") : t("home.checklist")}
+            </span>
+            <span style={{ display: "flex", gap: 6 }}>
+              {allOk && (
+                <button className="btn btn-secondary btn-sm" onClick={() => setShowChecks((v) => !v)}>
+                  {listOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />} {listOpen ? t("home.hideChecks") : t("home.showChecks")}
+                </button>
+              )}
+              <button className="btn btn-secondary btn-sm" onClick={() => ctx.refresh()} disabled={!!busy}>
+                <RefreshCw size={13} />
+              </button>
+            </span>
+          </div>
+          <div className="card-lead">{allOk ? t("home.allReadyLead") : t("home.checklistLead")}</div>
+          {listOpen && (
+          <>
 
           <CheckRow state={epicState} title={t("check.epicTitle")} text={ov.epic.installed ? t("check.epicOk") : t("check.epicMissing")}>
             {!ov.epic.installed && (
@@ -248,6 +326,9 @@ export default function Home({ ctx }: { ctx: Ctx }) {
           </div>
           </>
           )}
+          </>
+          )}
+        </div>
         </div>
 
         <div>

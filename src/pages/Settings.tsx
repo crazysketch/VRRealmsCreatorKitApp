@@ -49,6 +49,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
 
       <div className="card">
         <div className="card-title mb-8">{t("settings.steamcmd")}</div>
+        <div className="text-sm text-muted mb-8">{t("settings.steamcmdNote")}</div>
         <div className="path-display mb-8">{overview?.steamcmd.path ?? "—"}</div>
         <div className="text-sm text-muted">{config.steamcmdPath ? "" : t("settings.steamcmdDefault")}</div>
         <div className="setting-row" style={{ marginTop: 8 }}>

@@ -28,6 +28,24 @@
     "updateApp": "App {{latest}}",
     "updateHint": "See what is new and what will change, then update. Your maps and avatars are never touched, and the app opens again by itself.",
     "checklist": "What you need",
+    "allReady": "Everything is ready",
+    "allReadyLead": "Unreal Engine, the Creator Kit, Steam and uploads are all set.",
+    "showChecks": "Show the list",
+    "hideChecks": "Hide the list",
+    "makeTitle": "What do you want to make?",
+    "makeWorld": "Make a world",
+    "makeWorldLead": "Opens the kit on its Worlds tab. Start from a ready made world or from your own level.",
+    "makeAvatar": "Make an avatar",
+    "makeAvatarLead": "Opens the kit on its Avatars tab. Bring in a .unitypackage, .fbx, .vrm or .glb file, or a MetaHuman.",
+    "makeNotReady": "Finish the list below first.",
+    "starterHangout": "Hangout",
+    "starterClub": "Club",
+    "starterArena": "Game arena",
+    "starterHoliday": "Holiday cabin",
+    "mineTitle": "Yours on the Workshop",
+    "mineEdit": "Edit",
+    "mineAll": "All my creations",
+    "mineEditHint": "Change the title, description, picture or who can see it, with no new upload.",
     "checklistLead": "Each line turns green when it is ready. No Visual Studio or C++ needed.",
     "news": "News",
     "newsEmpty": "No news right now.",
@@ -54,7 +72,9 @@
     "contestVoting": "Players are voting until {{voteUntil}}. {{count}} worlds entered.",
     "contestClosed": "Voting has closed. Winners are announced on the contest page.",
     "contestPrizes": "Prizes: {{prizes}} gold, and {{entry}} gold for every other world.",
-    "contestOpen": "Contest page"
+    "contestOpen": "Contest page",
+    "kindWorld": "World",
+    "kindAvatar": "Avatar"
   },
   "check": {
     "ready": "Ready",
@@ -172,7 +192,8 @@
     "engineManual": "Chosen by you",
     "enginePick": "Pick folder…",
     "engineAutoButton": "Find automatically",
-    "steamcmd": "SteamCMD",
+    "steamcmd": "SteamCMD (the older upload way)",
+    "steamcmdNote": "You do not need this with Creator Kit 0.5.4.3 or newer: uploads go through the Steam app.",
     "steamcmdDefault": "Default (C:\\steamcmd), where the kit looks",
     "steamUser": "Steam account name for uploads",
     "steamUserNone": "Not set",
@@ -190,8 +211,8 @@
     "discordLead": "Creators and the VR Realms team help each other there. Share a screenshot of what you see and what you expected.",
     "discordButton": "Join our Discord",
     "docsTitle": "Guides",
-    "docsLead": "Step-by-step guides for maps, avatars, items and uploads.",
-    "docsButton": "Open the documentation",
+    "docsLead": "Step by step guides with pictures. They open in your browser, in your language.",
+    "docsButton": "All guides",
     "websiteButton": "vr-realms.com",
     "storeButton": "VR Realms on Steam",
     "faqTitle": "Common questions",
@@ -211,7 +232,117 @@
     "licenseButton": "License",
     "noticesButton": "Open-source notices",
     "faq5q": "How do I change a title or a picture after uploading?",
-    "faq5a": "Open My creations and press Edit on the item. You can change its title, description and picture, hide it or delete it. Nothing is uploaded again and Unreal stays closed."
+    "faq5a": "Open My creations and press Edit on the item. You can change its title, description and picture, hide it or delete it. Nothing is uploaded again and Unreal stays closed.",
+    "startTitle": "New here? Start here",
+    "startLead": "Install the app, the kit and Unreal: the first steps.",
+    "worldTitle": "Make a world",
+    "worldLead": "The five steps, from a starter to a published world.",
+    "avatarTitle": "Make an avatar",
+    "avatarLead": "The five steps: bring it in, prepare, try it on, publish.",
+    "forumButton": "Forum",
+    "g": {
+      "worlds": {
+        "title": "Worlds",
+        "add": {
+          "t": "Add things",
+          "s": "Screens, mirrors, seats, games: what you can put in a world."
+        },
+        "items": {
+          "t": "Ready-made items",
+          "s": "Every item of the kit's Items tab and what it does."
+        },
+        "modes": {
+          "t": "Game modes",
+          "s": "Gun matches, soccer, volleyball and devices."
+        },
+        "unity": {
+          "t": "Bring a Unity world over",
+          "s": "A .unitypackage or a Unity project becomes a map."
+        },
+        "cars": {
+          "t": "Cars",
+          "s": "Cars players can drive."
+        },
+        "water": {
+          "t": "Water and swimming",
+          "s": "Water players can swim and dive in."
+        },
+        "audio": {
+          "t": "Sound and music",
+          "s": "Tie your map's sounds to the players' volume sliders."
+        },
+        "perf": {
+          "t": "Performance and safety",
+          "s": "Keep a world fast in a headset, and fix what goes wrong."
+        },
+        "test": {
+          "t": "Test it",
+          "s": "Build and play: your world in the real game before you upload."
+        },
+        "publish": {
+          "t": "Publish",
+          "s": "Send it to the Steam Workshop and see it in the game."
+        }
+      },
+      "avatars": {
+        "title": "Avatars",
+        "import": {
+          "t": "Import an avatar file",
+          "s": "A .unitypackage, .zip, .fbx, .vrm or .glb file."
+        },
+        "vrm": {
+          "t": "VRoid and VRM avatars",
+          "s": "What comes over from a VRM file."
+        },
+        "mh": {
+          "t": "MetaHuman",
+          "s": "Turn a MetaHuman into an avatar."
+        },
+        "parts": {
+          "t": "Parts and outfits",
+          "s": "Clothes and pieces players can change on one avatar."
+        },
+        "looks": {
+          "t": "Looks",
+          "s": "Several texture sets in one avatar."
+        },
+        "physics": {
+          "t": "Avatar physics",
+          "s": "Hair, tails, ears and cloth that move."
+        },
+        "face": {
+          "t": "Face shapes",
+          "s": "Talking mouth, blinking and face tracking."
+        }
+      },
+      "more": {
+        "title": "Scripting and the kit",
+        "api": {
+          "t": "Scripting API",
+          "s": "Blueprint nodes for the VR player."
+        },
+        "nodes": {
+          "t": "Nodes",
+          "s": "Local and Server Blueprint nodes."
+        },
+        "lua": {
+          "t": "Lua scripting",
+          "s": "Game logic in a text file, no Blueprint."
+        },
+        "window": {
+          "t": "The VR Realms window",
+          "s": "The kit's own window, tab by tab."
+        },
+        "update": {
+          "t": "Updating the kit",
+          "s": "How a new kit version reaches you."
+        },
+        "logs": {
+          "t": "Sending a log",
+          "s": "What to send when something goes wrong."
+        }
+      }
+    }
   },
   "logs": {
     "title": "Log",

@@ -262,7 +262,9 @@ pub async fn repair_kit(app: AppHandle, path: String, files: Vec<String>) -> App
 
 /// Opens the kit's project in Unreal Engine 5.8.
 #[tauri::command]
-pub fn open_kit(app: AppHandle, path: Option<String>) -> AppResult<()> {
+pub fn open_kit(app: AppHandle, path: Option<String>, tab: Option<String>) -> AppResult<()> {
+    // Only the names the kit knows go onto the command line.
+    let tab = tab.filter(|t| matches!(t.as_str(), "home" | "worlds" | "avatars" | "items" | "learn" | "account"));
     let cfg = load(&app)?;
     let Some(root) = path.or(cfg.current_kit.clone()) else {
         return fail("Install the Creator Kit first, or add the one you have.");
@@ -273,7 +275,7 @@ pub fn open_kit(app: AppHandle, path: Option<String>) -> AppResult<()> {
     }
     let eng = engine::detect(cfg.engine_path.as_deref());
     match (eng.state.as_str(), eng.editor_exe) {
-        ("ok", Some(exe)) => engine::open_project(&exe, Path::new(&info.uproject)),
+        ("ok", Some(exe)) => engine::open_project(&exe, Path::new(&info.uproject), tab.as_deref()),
         ("wrong_version", _) => fail(format!(
             "The Unreal Engine found is version {}, and the kit needs 5.8. Install 5.8 from the Epic Games Launcher, or pick it in Settings.",
             eng.version.unwrap_or_default()
